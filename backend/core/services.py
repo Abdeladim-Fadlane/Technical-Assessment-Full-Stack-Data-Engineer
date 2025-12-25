@@ -55,7 +55,7 @@ def get_climate_data(variable, region_geom, start_date, end_date, aggregation='D
 
     # Handle Aggregation
     if aggregation == 'Monthly':
-        df = df.set_index('date').resample('ME').mean().reset_index()
+        df = df.set_index('date').resample('M').mean().reset_index()
 
     results = []
     for _, row in df.iterrows():
