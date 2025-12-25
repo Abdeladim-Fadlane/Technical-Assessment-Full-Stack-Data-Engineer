@@ -1,0 +1,12 @@
+test/
+!.gitkeep
+.vscode/
+.DS_Store
+node_modules/
+dist/
+.env
+frontend/node_modules/
+bakckend/test/
+bakckend/venv/
+venv/
+
