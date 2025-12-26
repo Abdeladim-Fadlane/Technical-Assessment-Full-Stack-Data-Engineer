@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import axios from 'axios'
 import Plot from 'react-plotly.js'
 import './App.css'
@@ -38,10 +38,12 @@ function App() {
     end_date: '2023-02-15'
   })
   
+  const [geoData, setGeoData] = useState(null)
   const [chartData, setChartData] = useState([])
   const [stats, setStats] = useState({ Temperature: null, Precipitation: null })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [activeView, setActiveView] = useState('chart') // 'chart' or 'map'
 
   const handleChange = (e) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }))
 
@@ -63,11 +65,18 @@ function App() {
     setStats({ Temperature: null, Precipitation: null })
 
     try {
-      const response = await axios.post('http://127.0.0.1:8000/api/visualize/', formData)
-      
+      const response = await axios.post('http://127.0.0.1:8001/api/visualize/', formData)
+
+      axios.get('http://127.0.0.1:8001/api/map/')
+      .then(res => {
+        setGeoData(res.data)
+        console.log("ffffffffffffffffff", res.data)
+      })
+      .catch(err => console.error("Map Error:", err))
+      console.log(geoData)
       const traces = []
       const newStats = { Temperature: null, Precipitation: null }
-      console.log("Response Data:", response.data)
+      // console.log("Response Data:", response.data)
       // 1. Process HISTORY (Solid Lines)
       const historyData = response.data.history
       Object.keys(historyData).forEach(variable => {
@@ -159,40 +168,65 @@ function App() {
 
         <div className="content-area">
           <div className="stats-grid">
-            {stats.Temperature && (
+            {
               <div className="stat-card red">
                 <h3 className="stat-title text-red">Temperature</h3>
                 <div className="stat-values">
-                  <div><p className="stat-label">Min</p><p className="stat-value">{stats.Temperature.min}°C</p></div>
-                  <div><p className="stat-label">Mean</p><p className="stat-value">{stats.Temperature.mean}°C</p></div>
-                  <div><p className="stat-label">Max</p><p className="stat-value">{stats.Temperature.max}°C</p></div>
-                  <div><p className="stat-label">Std Dev</p><p className="stat-value">{stats.Temperature.std}°C</p></div>
+                  <div><p className="stat-label">Min</p><p className="stat-value">{stats?.Temperature?.min || 'N/A'}°C</p></div>
+                  <div><p className="stat-label">Mean</p><p className="stat-value">{stats?.Temperature?.mean || 'N/A'}°C</p></div>
+                  <div><p className="stat-label">Max</p><p className="stat-value">{stats?.Temperature?.max || 'N/A'}°C</p></div>
+                  <div><p className="stat-label">Std Dev</p><p className="stat-value">{stats?.Temperature?.std || 'N/A'}°C</p></div>
                 </div>
               </div>
-            )}
-            {stats.Precipitation && (
+            }
+            {
               <div className="stat-card blue">
                 <h3 className="stat-title text-blue">Precipitation</h3>
                 <div className="stat-values">
-                  <div><p className="stat-label">Min</p><p className="stat-value">{stats.Precipitation.min}mm</p></div>
-                  <div><p className="stat-label">Mean</p><p className="stat-value">{stats.Precipitation.mean}mm</p></div>
-                  <div><p className="stat-label">Max</p><p className="stat-value">{stats.Precipitation.max}mm</p></div>
-                  <div><p className="stat-label">Std Dev</p><p className="stat-value">{stats.Precipitation.std}mm</p></div>
+                  <div><p className="stat-label">Min</p><p className="stat-value">{stats?.Precipitation?.min || 'N/A'}   mm</p></div>
+                  <div><p className="stat-label">Mean</p><p className="stat-value">{stats?.Precipitation?.mean || 'N/A'}mm</p></div>
+                  <div><p className="stat-label">Max</p><p className="stat-value">{stats?.Precipitation?.max || 'N/A'}mm</p></div>
+                  <div><p className="stat-label">Std Dev</p><p className="stat-value">{stats?.Precipitation?.std || 'N/A'}mm</p></div>
                 </div>
               </div>
-            )}
+            }
           </div>
 
           <div className="chart-container">
-            <h2 className="chart-header">Analysis: {formData.start_date} to {formData.end_date}</h2>
-            {error && <div className="error-msg">{error}</div>}
-            <div className="plot-wrapper">
-              {chartData.length > 0 ? (
-                <Plot data={chartData} layout={{ autosize: true, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', xaxis: { title: 'Date', showgrid: true, gridcolor: '#e5e7eb' }, yaxis: { title: 'Temperature (°C)', side: 'left', titlefont: { color: '#ef4444' }, tickfont: { color: '#ef4444' } }, yaxis2: { title: 'Precipitation (mm)', overlaying: 'y', side: 'right', showgrid: false, titlefont: { color: '#3b82f6' }, tickfont: { color: '#3b82f6' } }, legend: { orientation: 'h', y: 1.1 }, margin: { t: 30, r: 60, l: 60, b: 50 } }} useResizeHandler={true} style={{ width: "100%", height: "100%" }} />
-              ) : <div className="empty-state">Select parameters and click Visualize</div>}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h2 className="chart-header">Analysis: {formData.start_date} to {formData.end_date}</h2>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button 
+                  onClick={() => setActiveView('chart')} 
+                  className={`btn-toggle ${activeView === 'chart' ? 'active' : ''}`}
+                  style={{ padding: '0.5rem 1rem', borderRadius: '0.375rem' }}
+                >
+                  Chart
+                </button>
+                <button 
+                  onClick={() => setActiveView('map')} 
+                  className={`btn-toggle ${activeView === 'map' ? 'active' : ''}`}
+                  style={{ padding: '0.5rem 1rem', borderRadius: '0.375rem' }}
+                >
+                  Map
+                </button>
+              </div>
             </div>
+            {error && <div className="error-msg">{error}</div>}
+            
+            {activeView === 'chart' ? (
+              <div className="plot-wrapper">
+                {chartData.length > 0 ? (
+                  <Plot data={chartData} layout={{ autosize: true, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', xaxis: { title: 'Date', showgrid: true, gridcolor: '#e5e7eb' }, yaxis: { title: 'Temperature (°C)', side: 'left', titlefont: { color: '#ef4444' }, tickfont: { color: '#ef4444' } }, yaxis2: { title: 'Precipitation (mm)', overlaying: 'y', side: 'right', showgrid: false, titlefont: { color: '#3b82f6' }, tickfont: { color: '#3b82f6' } }, legend: { orientation: 'h', y: 1.1 }, margin: { t: 30, r: 60, l: 60, b: 50 } }} useResizeHandler={true} style={{ width: "100%", height: "100%" }} />
+                ) : <div className="empty-state">Select parameters and click Visualize</div>}
+              </div>
+            ) : (
+              <div className="plot-wrapper">
+                <RegionMap selectedRegionName={formData.region_name} 
+                overlayData={geoData} />
+              </div>
+            )}
           </div>
-          <RegionMap selectedRegionName={formData.region_name} />
         </div>
       </div>
     </div>

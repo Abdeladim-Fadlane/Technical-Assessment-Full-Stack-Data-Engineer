@@ -16,25 +16,16 @@ function MapUpdater({ geoJson }) {
   return null
 }
 
-const RegionMap = ({ selectedRegionName }) => {
-  const [geoData, setGeoData] = useState(null)
+const RegionMap = ({ selectedRegionName,overlayData }) => {
+  
   const [selectedFeature, setSelectedFeature] = useState(null)
 
   useEffect(() => {
-    axios.get('http://127.0.0.1:8000/api/map/')
-      .then(res => {
-        setGeoData(res.data)
-      })
-      .catch(err => console.error("Map Error:", err))
-  }, [])
-
-  useEffect(() => {
-    if (geoData && selectedRegionName) {
-      const feature = geoData.features.find(f => f.properties.name === selectedRegionName)
+    if (overlayData && selectedRegionName) {
+      const feature = overlayData.features.find(f => f.properties.name === selectedRegionName)
       setSelectedFeature(feature || null)
     }
-  }, [geoData, selectedRegionName])
-
+  }, [overlayData, selectedRegionName])
   return (
     <div className="map-wrapper" style={{ height: '400px', width: '100%', borderRadius: '12px', overflow: 'hidden', border: '1px solid #e5e7eb', marginTop: '20px' }}>
       <MapContainer center={[32, -6]} zoom={6} style={{ height: '100%', width: '100%' }}>
