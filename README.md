@@ -70,10 +70,10 @@ python manage.py load_regions test/2_data/shapefiles
 ### 8. Start Development Server
 
 ```bash
-python manage.py runserver
+python manage.py runserver 8001
 ```
 
-Access admin panel at: http://127.0.0.1:8000/admin/
+Access admin panel at: http://127.0.0.1:8001/admin/
 
 ## Frontend Setup
 

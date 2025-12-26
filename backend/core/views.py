@@ -2,11 +2,45 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from .models import Region
-from .services import get_climate_data
 from .ml import predict_recursive, MODEL_CONFIG
 from datetime import datetime, timedelta
 from rest_framework import viewsets
 from .serializers import RegionSerializer
+from .services import get_climate_data, get_temporal_mean_raster
+
+class MapVisualizationView(APIView):
+    def post(self, request):
+        """
+        Input: { "region_name": "Elmassira", "variables": "Temperature", "start_date": "...", "end_date": "..." }
+        Output: { "image": "base64_string...", "bounds": [[lat1, lon1], [lat2, lon2]] }
+        """
+        data = request.data
+        if not all(k in data for k in ('region_name', 'variables', 'start_date', 'end_date')):
+            return Response({"error": "Missing fields"}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            region = Region.objects.get(name=data['region_name'])
+            
+            image_b64, bounds = get_temporal_mean_raster(
+                variable=data['variables'][0], 
+                region_geom=region.geom,
+                start_date=data['start_date'],
+                end_date=data['end_date']
+            )
+
+            if not image_b64:
+                return Response({"error": "No data found for this period"}, status=status.HTTP_404_NOT_FOUND)
+
+            return Response({
+                "image": f"data:image/png;base64,{image_b64}",
+                "bounds": bounds
+            })
+
+        except Region.DoesNotExist:
+            return Response({"error": "Region not found"}, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            print(e)
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class RegionViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Region.objects.all()
@@ -50,7 +84,7 @@ class ClimateAnalyticsView(APIView):
                 )
                 history_payload[var_name] = ts_data
 
-                # Determine the last date we actually have data for
+                # Determine the last date , actually have data for
                 last_data_date = None
                 if ts_data:
                     last_data_date = datetime.strptime(ts_data[-1]['date'], '%Y-%m-%d')
@@ -71,7 +105,7 @@ class ClimateAnalyticsView(APIView):
                 # If the user's End Date is strictly AFTER the last real data point...
                 if last_data_date and req_end > last_data_date:
                     
-                    # Calculate how many days we need to predict
+                    # Calculate how many days, need to predict
                     days_needed = (req_end - last_data_date).days
                     
                     if days_needed > 0:

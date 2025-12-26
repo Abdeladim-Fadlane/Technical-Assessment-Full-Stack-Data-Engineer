@@ -37,22 +37,23 @@ function App() {
     start_date: '2023-01-01',
     end_date: '2023-02-15'
   })
-  
+
   const [geoData, setGeoData] = useState(null)
   const [chartData, setChartData] = useState([])
   const [stats, setStats] = useState({ Temperature: null, Precipitation: null })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [activeView, setActiveView] = useState('chart') // 'chart' or 'map'
-
+  const [activeView, setActiveView] = useState('chart')
+  const [mapOverlay, setMapOverlay] = useState(null)
+  // console.log("Map Overlay:", mapOverlay, "\n\n")
   const handleChange = (e) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }))
 
   const handleMultiSelect = (variable) => {
     setFormData(prev => {
       const exists = prev.variables.includes(variable)
-      return { 
-        ...prev, 
-        variables: exists ? prev.variables.filter(v => v !== variable) : [...prev.variables, variable] 
+      return {
+        ...prev,
+        variables: exists ? prev.variables.filter(v => v !== variable) : [...prev.variables, variable]
       }
     })
   }
@@ -65,18 +66,26 @@ function App() {
     setStats({ Temperature: null, Precipitation: null })
 
     try {
-      const response = await axios.post('http://127.0.0.1:8001/api/visualize/', formData)
+      if (activeView === 'map') {
+        axios.get('http://127.0.0.1:8001/api/map/')
+          .then(res => {
+            setGeoData(res.data)
+          })
 
-      axios.get('http://127.0.0.1:8001/api/map/')
-      .then(res => {
-        setGeoData(res.data)
-        console.log("ffffffffffffffffff", res.data)
-      })
-      .catch(err => console.error("Map Error:", err))
+        axios.post('http://127.0.0.1:8001/api/map-raster/', formData)
+          .then(response => {
+            setMapOverlay({
+              imageUrl: response.data.image,
+              bounds: response.data.bounds
+            })
+          })
+      }
+    else {
+      const response = await axios.post('http://127.0.0.1:8001/api/visualize/', formData)
+        .catch(err => console.error("Map Error:", err))
       console.log(geoData)
       const traces = []
       const newStats = { Temperature: null, Precipitation: null }
-      // console.log("Response Data:", response.data)
       // 1. Process HISTORY (Solid Lines)
       const historyData = response.data.history
       Object.keys(historyData).forEach(variable => {
@@ -104,29 +113,30 @@ function App() {
           traces.push({
             x: predPoints.map(d => d.date),
             y: predPoints.map(d => d.value),
-            type: 'scatter', 
+            type: 'scatter',
             mode: 'lines+markers',
             name: `${variable} (Forecast)`,
             yaxis: variable === 'Precipitation' ? 'y2' : 'y',
-            line: { 
-              dash: 'dot', 
+            line: {
+              dash: 'dot',
               width: 3,
-              color: variable === 'Temperature' ? '#b91c1c' : '#1d4ed8' 
+              color: variable === 'Temperature' ? '#b91c1c' : '#1d4ed8'
             },
             marker: { symbol: 'circle-open' }
           })
         }
       })
-      
+
       setChartData(traces)
       setStats(newStats)
-
+    }
     } catch (err) {
       console.error(err)
       setError("Failed to fetch data.")
     } finally {
       setLoading(false)
     }
+
   }
 
   return (
@@ -134,7 +144,25 @@ function App() {
       <div className="dashboard-grid">
 
         <div className="card sidebar">
-          <h2 className="title">Test Technique</h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
+            <h2 className="title" style={{ margin: 0 }}>Test Technique</h2>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                onClick={() => setActiveView('chart')}
+                className={`btn-toggle ${activeView === 'chart' ? 'active' : ''}`}
+                style={{ flex: 1, padding: '0.5rem 1rem', borderRadius: '0.375rem' }}
+              >
+                Chart
+              </button>
+              <button
+                onClick={() => setActiveView('map')}
+                className={`btn-toggle ${activeView === 'map' ? 'active' : ''}`}
+                style={{ flex: 1, padding: '0.5rem 1rem', borderRadius: '0.375rem' }}
+              >
+                Map
+              </button>
+            </div>
+          </div>
           <form onSubmit={handleSubmit} className="form-stack">
             <div className="form-group">
               <label className="label">Variables</label>
@@ -158,8 +186,8 @@ function App() {
               </select>
             </div>
             <div className="date-grid">
-              <div className="form-group"><label className="label">Start</label><input type="date" name="start_date" value={formData.start_date} onChange={handleChange} className="form-control"/></div>
-              <div className="form-group"><label className="label">End</label><input type="date" name="end_date" value={formData.end_date} onChange={handleChange} className="form-control"/></div>
+              <div className="form-group"><label className="label">Start</label><input type="date" name="start_date" value={formData.start_date} onChange={handleChange} className="form-control" /></div>
+              <div className="form-group"><label className="label">End</label><input type="date" name="end_date" value={formData.end_date} onChange={handleChange} className="form-control" /></div>
             </div>
             <button type="submit" disabled={loading} className="submit-btn">{loading ? 'Processing...' : 'Visualize'}</button>
           </form>
@@ -172,10 +200,10 @@ function App() {
               <div className="stat-card red">
                 <h3 className="stat-title text-red">Temperature</h3>
                 <div className="stat-values">
-                  <div><p className="stat-label">Min</p><p className="stat-value">{stats?.Temperature?.min || 'N/A'}°C</p></div>
-                  <div><p className="stat-label">Mean</p><p className="stat-value">{stats?.Temperature?.mean || 'N/A'}°C</p></div>
-                  <div><p className="stat-label">Max</p><p className="stat-value">{stats?.Temperature?.max || 'N/A'}°C</p></div>
-                  <div><p className="stat-label">Std Dev</p><p className="stat-value">{stats?.Temperature?.std || 'N/A'}°C</p></div>
+                  <div><p className="stat-label">Min</p><p className="stat-value">{stats?.Temperature?.min || '-'} °C</p> <span>{stats?.Temperature?.minDate}</span></div>
+                  <div><p className="stat-label">Mean</p><p className="stat-value">{stats?.Temperature?.mean || '-'} °C</p></div>
+                  <div><p className="stat-label">Max</p><p className="stat-value">{stats?.Temperature?.max || '-'} °C</p> <span>{stats?.Temperature?.maxDate}</span></div>
+                  <div><p className="stat-label">Std Dev</p><p className="stat-value">{stats?.Temperature?.std || '-'} °C</p></div>
                 </div>
               </div>
             }
@@ -183,10 +211,10 @@ function App() {
               <div className="stat-card blue">
                 <h3 className="stat-title text-blue">Precipitation</h3>
                 <div className="stat-values">
-                  <div><p className="stat-label">Min</p><p className="stat-value">{stats?.Precipitation?.min || 'N/A'}   mm</p></div>
-                  <div><p className="stat-label">Mean</p><p className="stat-value">{stats?.Precipitation?.mean || 'N/A'}mm</p></div>
-                  <div><p className="stat-label">Max</p><p className="stat-value">{stats?.Precipitation?.max || 'N/A'}mm</p></div>
-                  <div><p className="stat-label">Std Dev</p><p className="stat-value">{stats?.Precipitation?.std || 'N/A'}mm</p></div>
+                  <div><p className="stat-label">Min</p><p className="stat-value">{stats?.Precipitation?.min || '-'}   mm</p> <span>{stats?.Precipitation?.minDate}</span></div>
+                  <div><p className="stat-label">Mean</p><p className="stat-value">{stats?.Precipitation?.mean || '-'} mm</p></div>
+                  <div><p className="stat-label">Max</p><p className="stat-value">{stats?.Precipitation?.max || '-'} mm</p> <span>{stats?.Precipitation?.maxDate}</span></div>
+                  <div><p className="stat-label">Std Dev</p><p className="stat-value">{stats?.Precipitation?.std || '-'} mm</p></div>
                 </div>
               </div>
             }
@@ -195,25 +223,10 @@ function App() {
           <div className="chart-container">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h2 className="chart-header">Analysis: {formData.start_date} to {formData.end_date}</h2>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
-                <button 
-                  onClick={() => setActiveView('chart')} 
-                  className={`btn-toggle ${activeView === 'chart' ? 'active' : ''}`}
-                  style={{ padding: '0.5rem 1rem', borderRadius: '0.375rem' }}
-                >
-                  Chart
-                </button>
-                <button 
-                  onClick={() => setActiveView('map')} 
-                  className={`btn-toggle ${activeView === 'map' ? 'active' : ''}`}
-                  style={{ padding: '0.5rem 1rem', borderRadius: '0.375rem' }}
-                >
-                  Map
-                </button>
-              </div>
+
             </div>
             {error && <div className="error-msg">{error}</div>}
-            
+
             {activeView === 'chart' ? (
               <div className="plot-wrapper">
                 {chartData.length > 0 ? (
@@ -222,8 +235,10 @@ function App() {
               </div>
             ) : (
               <div className="plot-wrapper">
-                <RegionMap selectedRegionName={formData.region_name} 
-                overlayData={geoData} />
+                <RegionMap selectedRegionName={formData.region_name}
+                  overlayData={geoData}
+                  overlay={mapOverlay}
+                />
               </div>
             )}
           </div>
