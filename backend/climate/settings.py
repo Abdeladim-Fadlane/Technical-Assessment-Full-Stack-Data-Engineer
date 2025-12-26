@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     'django.contrib.gis',
     'core',
     'rest_framework',
+    'rest_framework_gis',
     'corsheaders',
 
 ]

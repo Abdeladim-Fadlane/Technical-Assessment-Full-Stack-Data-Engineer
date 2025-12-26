@@ -18,6 +18,7 @@ mv /path/to/test backend/
 ### 1. Create Virtual Environment
 
 ```bash
+cd backend
 python3 -m venv venv
 source venv/bin/activate
 ```
@@ -79,6 +80,7 @@ Access admin panel at: http://127.0.0.1:8000/admin/
 ### Install Dependencies
 
 ```bash
+cd frontend
 npm run dev
 ```
 ### Start Development Server

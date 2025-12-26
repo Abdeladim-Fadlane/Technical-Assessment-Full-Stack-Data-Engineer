@@ -2,6 +2,7 @@ import { useState } from 'react'
 import axios from 'axios'
 import Plot from 'react-plotly.js'
 import './App.css'
+import RegionMap from './api/map'
 
 const calculateStats = (data) => {
   if (!data || data.length === 0) return null
@@ -191,6 +192,7 @@ function App() {
               ) : <div className="empty-state">Select parameters and click Visualize</div>}
             </div>
           </div>
+          <RegionMap selectedRegionName={formData.region_name} />
         </div>
       </div>
     </div>

@@ -5,6 +5,12 @@ from .models import Region
 from .services import get_climate_data
 from .ml import predict_recursive, MODEL_CONFIG
 from datetime import datetime, timedelta
+from rest_framework import viewsets
+from .serializers import RegionSerializer
+
+class RegionViewSet(viewsets.ReadOnlyModelViewSet):
+    queryset = Region.objects.all()
+    serializer_class = RegionSerializer
 
 class ClimateAnalyticsView(APIView):
     def post(self, request):
