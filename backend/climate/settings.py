@@ -37,10 +37,10 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'django.contrib.gis',
+    # 'django.contrib.gis',  # Commented out GIS since we're using SQLite for now
     'core',
     'rest_framework',
-    'rest_framework_gis',
+    # 'rest_framework_gis',
     'corsheaders',
 
 ]
@@ -81,18 +81,23 @@ WSGI_APPLICATION = 'climate.wsgi.application'
 
 # settings.py
 
+# DATABASES = {
+#     'default': {
+#         # use the postgis engine, NOT the standard postgresql engine
+#         'ENGINE': 'django.contrib.gis.db.backends.postgis', 
+#         'NAME': 'climate_app_db',
+#         'USER': 'admin',      # Or your postgres username
+#         'PASSWORD': 'admin',  # Or your postgres password
+#         'HOST': 'localhost',
+#         'PORT': '5433',
+#     }
+# }
 DATABASES = {
     'default': {
-        # use the postgis engine, NOT the standard postgresql engine
-        'ENGINE': 'django.contrib.gis.db.backends.postgis', 
-        'NAME': 'climate_app_db',
-        'USER': 'admin',      # Or your postgres username
-        'PASSWORD': 'admin',  # Or your postgres password
-        'HOST': 'localhost',
-        'PORT': '5433',
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',  # Path to the database file
     }
 }
-
 
 # Password validation
 # https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators

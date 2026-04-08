@@ -6,7 +6,7 @@ import numpy as np
 from django.conf import settings
 import matplotlib.pyplot as plt
 import base64
-import rioxarray
+# import rioxarray
 import json
 
 FILES = {

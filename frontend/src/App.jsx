@@ -3,6 +3,11 @@ import axios from 'axios'
 import Plot from 'react-plotly.js'
 import './App.css'
 import RegionMap from './api/map'
+import um6pLogo from './assets/logo.png'
+import iwriLogo from './assets/iwri.png'
+import { FiBarChart2, FiMapPin, FiThermometer, FiCloudRain, FiCalendar } from 'react-icons/fi'
+
+const USE_MOCK_CHART_DATA = true
 
 const calculateStats = (data) => {
   if (!data || data.length === 0) return null
@@ -27,15 +32,145 @@ const calculateStats = (data) => {
   }
 }
 
+const toIsoDate = (dateObj) => dateObj.toISOString().slice(0, 10)
+
+const buildDateRange = (startDate, endDate) => {
+  const start = new Date(startDate)
+  const end = new Date(endDate)
+
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return []
+  }
+
+  const safeStart = start <= end ? start : end
+  const safeEnd = start <= end ? end : start
+  const dates = []
+  const cursor = new Date(safeStart)
+
+  while (cursor <= safeEnd && dates.length < 366) {
+    dates.push(toIsoDate(cursor))
+    cursor.setDate(cursor.getDate() + 1)
+  }
+
+  return dates
+}
+
+const ensureMinDates = (dates, minPoints = 10, endDate = null) => {
+  if (dates.length >= minPoints) return dates
+
+  const end = endDate ? new Date(endDate) : new Date()
+  if (Number.isNaN(end.getTime())) return dates
+
+  const padded = []
+  const start = new Date(end)
+  start.setDate(end.getDate() - (minPoints - 1))
+  const cursor = new Date(start)
+
+  while (cursor <= end) {
+    padded.push(toIsoDate(cursor))
+    cursor.setDate(cursor.getDate() + 1)
+  }
+
+  return padded
+}
+
+const buildMockChartPayload = ({ variables, start_date, end_date }) => {
+  const selectedVariables = (variables && variables.length > 0)
+    ? variables
+    : ['Temperature', 'Precipitation']
+
+  const rawDates = buildDateRange(start_date, end_date)
+  const historyDates = ensureMinDates(rawDates, 10, end_date)
+  const history = {}
+  const prediction = {}
+
+  selectedVariables.forEach((variable) => {
+    history[variable] = historyDates.map((date, index) => {
+      if (variable === 'Temperature') {
+        const value = 21 + Math.sin(index / 2.2) * 4 + index * 0.06 + (index % 3) * 0.2
+        return { date, value: Number(value.toFixed(2)) }
+      }
+
+      const rainfallPulse = index % 5 === 0 ? 3.5 : 0
+      const value = Math.max(0, 6 + Math.sin(index / 2.7 + 0.8) * 4 + rainfallPulse)
+      return { date, value: Number(value.toFixed(2)) }
+    })
+
+    const forecastStart = new Date(historyDates[historyDates.length - 1])
+    prediction[variable] = Array.from({ length: 7 }, (_, offset) => {
+      const nextDate = new Date(forecastStart)
+      nextDate.setDate(forecastStart.getDate() + offset + 1)
+      const step = historyDates.length + offset
+
+      if (variable === 'Temperature') {
+        const value = 21 + Math.sin(step / 2.3) * 3.8 + step * 0.06 + 0.35
+        return { date: toIsoDate(nextDate), value: Number(value.toFixed(2)) }
+      }
+
+      const value = Math.max(0, 5.5 + Math.sin(step / 2.6 + 0.7) * 3.6 + (offset % 3 === 0 ? 1.2 : 0))
+      return { date: toIsoDate(nextDate), value: Number(value.toFixed(2)) }
+    })
+  })
+
+  return { history, prediction }
+}
+
+const buildChartTracesAndStats = (responseData = {}) => {
+  const traces = []
+  const newStats = { Temperature: null, Precipitation: null }
+
+  const historyData = responseData.history || {}
+  Object.keys(historyData).forEach(variable => {
+    const dataPoints = historyData[variable]
+    if (dataPoints.length > 0) {
+      traces.push({
+        x: dataPoints.map(d => d.date),
+        y: dataPoints.map(d => d.value),
+        type: variable === 'Precipitation' ? 'bar' : 'scatter',
+        mode: 'lines',
+        name: `${variable} (History)`,
+        yaxis: variable === 'Precipitation' ? 'y2' : 'y',
+        marker: { color: variable === 'Temperature' ? '#ef4444' : '#3b82f6' },
+        line: { color: variable === 'Temperature' ? '#ef4444' : '#3b82f6' }
+      })
+      newStats[variable] = calculateStats(dataPoints)
+    }
+  })
+
+  const predictionData = responseData.prediction || {}
+  Object.keys(predictionData).forEach(variable => {
+    const predPoints = predictionData[variable]
+    if (predPoints.length > 0) {
+      traces.push({
+        x: predPoints.map(d => d.date),
+        y: predPoints.map(d => d.value),
+        type: 'scatter',
+        mode: 'lines+markers',
+        name: `${variable} (Forecast)`,
+        yaxis: variable === 'Precipitation' ? 'y2' : 'y',
+        line: {
+          dash: 'dot',
+          width: 3,
+          color: variable === 'Temperature' ? '#b91c1c' : '#1d4ed8'
+        },
+        marker: { symbol: 'circle-open' }
+      })
+    }
+  })
+
+  return { traces, newStats }
+}
+
 function App() {
   const regionsData = [{ name: 'Elmassira' }, { name: 'Elheri' }, { name: 'OumErrbia' }]
+  const todayDate = new Date().toISOString().slice(0, 10)
 
   const [formData, setFormData] = useState({
     region_name: 'Elmassira',
     variables: ['Temperature', 'Precipitation'],
     aggregation: 'Daily',
-    start_date: '2023-01-01',
-    end_date: '2023-02-15'
+    start_date: todayDate,
+    end_date: todayDate
   })
 
   const [geoData, setGeoData] = useState(null)
@@ -43,9 +178,17 @@ function App() {
   const [stats, setStats] = useState({ Temperature: null, Precipitation: null })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const [activeView, setActiveView] = useState('chart')
+  const [activeView, setActiveView] = useState('map')
   const [mapOverlay, setMapOverlay] = useState(null)
-  // console.log("Map Overlay:", mapOverlay, "\n\n")
+
+  useEffect(() => {
+    if (!USE_MOCK_CHART_DATA) return
+    const responseData = buildMockChartPayload(formData)
+    const { traces, newStats } = buildChartTracesAndStats(responseData)
+    setChartData(traces)
+    setStats(newStats)
+  }, [])
+
   const handleChange = (e) => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }))
 
   const handleMultiSelect = (variable) => {
@@ -62,8 +205,6 @@ function App() {
     e.preventDefault()
     setLoading(true)
     setError(null)
-    setChartData([])
-    setStats({ Temperature: null, Precipitation: null })
 
     try {
       if (activeView === 'map') {
@@ -81,52 +222,10 @@ function App() {
           })
       }
     else {
-      const response = await axios.post('http://127.0.0.1:8001/api/visualize/', formData)
-        .catch(err => console.error("Map Error:", err))
-      console.log(geoData)
-      const traces = []
-      const newStats = { Temperature: null, Precipitation: null }
-      // 1. Process HISTORY (Solid Lines)
-      const historyData = response.data.history
-      Object.keys(historyData).forEach(variable => {
-        const dataPoints = historyData[variable]
-        if (dataPoints.length > 0) {
-          traces.push({
-            x: dataPoints.map(d => d.date),
-            y: dataPoints.map(d => d.value),
-            type: variable === 'Precipitation' ? 'bar' : 'scatter',
-            mode: 'lines',
-            name: `${variable} (History)`,
-            yaxis: variable === 'Precipitation' ? 'y2' : 'y',
-            marker: { color: variable === 'Temperature' ? '#ef4444' : '#3b82f6' },
-            line: { color: variable === 'Temperature' ? '#ef4444' : '#3b82f6' }
-          })
-          newStats[variable] = calculateStats(dataPoints)
-        }
-      })
-
-      // 2. Process PREDICTION (Dashed Lines)
-      const predictionData = response.data.prediction || {}
-      Object.keys(predictionData).forEach(variable => {
-        const predPoints = predictionData[variable]
-        if (predPoints.length > 0) {
-          traces.push({
-            x: predPoints.map(d => d.date),
-            y: predPoints.map(d => d.value),
-            type: 'scatter',
-            mode: 'lines+markers',
-            name: `${variable} (Forecast)`,
-            yaxis: variable === 'Precipitation' ? 'y2' : 'y',
-            line: {
-              dash: 'dot',
-              width: 3,
-              color: variable === 'Temperature' ? '#b91c1c' : '#1d4ed8'
-            },
-            marker: { symbol: 'circle-open' }
-          })
-        }
-      })
-
+      const responseData = USE_MOCK_CHART_DATA
+        ? buildMockChartPayload(formData)
+        : (await axios.post('http://127.0.0.1:8001/api/visualize/', formData)).data
+      const { traces, newStats } = buildChartTracesAndStats(responseData)
       setChartData(traces)
       setStats(newStats)
     }
@@ -141,27 +240,28 @@ function App() {
 
   return (
     <div className="app-container">
+      <nav className="dashboard-navbar">
+        <div className="navbar-brand">
+          <img src={um6pLogo} alt="UM6P Logo" className="brand-logo" />
+          
+        </div>
+        <div className="navbar-actions">
+          <div className="brand-text">
+            <p className="brand-title">
+              {/* <FiBarChart2 className="icon-inline" />
+              International Water Research Institute */}
+              <img src={iwriLogo} alt="IWRI Logo" className="brand-logo-iwri" />
+            </p>
+            {/* <p className="brand-subtitle">Hydro Simulation & Insights</p> */}
+          </div>
+        </div>
+      </nav>
+
       <div className="dashboard-grid">
 
         <div className="card sidebar">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.5rem' }}>
-            <h2 className="title" style={{ margin: 0 }}>Test Technique</h2>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button
-                onClick={() => setActiveView('chart')}
-                className={`btn-toggle ${activeView === 'chart' ? 'active' : ''}`}
-                style={{ flex: 1, padding: '0.5rem 1rem', borderRadius: '0.375rem' }}
-              >
-                Chart
-              </button>
-              <button
-                onClick={() => setActiveView('map')}
-                className={`btn-toggle ${activeView === 'map' ? 'active' : ''}`}
-                style={{ flex: 1, padding: '0.5rem 1rem', borderRadius: '0.375rem' }}
-              >
-                Map
-              </button>
-            </div>
+            <h2 className="title" style={{ margin: 0 }}>Hydro® Modeling System</h2>
           </div>
           <form onSubmit={handleSubmit} className="form-stack">
             <div className="form-group">
@@ -198,7 +298,7 @@ function App() {
           <div className="stats-grid">
             {
               <div className="stat-card red">
-                <h3 className="stat-title text-red">Temperature</h3>
+                <h3 className="stat-title text-red"><FiThermometer className="icon-inline" />Temperature</h3>
                 <div className="stat-values">
                   <div><p className="stat-label">Min</p><p className="stat-value">{stats?.Temperature?.min || '-'} °C</p> <span>{stats?.Temperature?.minDate}</span></div>
                   <div><p className="stat-label">Mean</p><p className="stat-value">{stats?.Temperature?.mean || '-'} °C</p></div>
@@ -209,7 +309,7 @@ function App() {
             }
             {
               <div className="stat-card blue">
-                <h3 className="stat-title text-blue">Precipitation</h3>
+                <h3 className="stat-title text-blue"><FiCloudRain className="icon-inline" />Precipitation</h3>
                 <div className="stat-values">
                   <div><p className="stat-label">Min</p><p className="stat-value">{stats?.Precipitation?.min || '-'}   mm</p> <span>{stats?.Precipitation?.minDate}</span></div>
                   <div><p className="stat-label">Mean</p><p className="stat-value">{stats?.Precipitation?.mean || '-'} mm</p></div>
@@ -221,9 +321,31 @@ function App() {
           </div>
 
           <div className="chart-container">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h2 className="chart-header">Analysis: {formData.start_date} to {formData.end_date}</h2>
-
+            <div className="content-toolbar">
+              <h2 className="chart-header">
+                {activeView === 'chart' ? <FiCalendar className="icon-inline" /> : <FiMapPin className="icon-inline" />}
+                {activeView === 'chart'
+                  ? `Analysis: ${formData.start_date} to ${formData.end_date}`
+                  : `Region Map: ${formData.region_name}`}
+              </h2>
+              <div className="view-toggle-group">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('map')}
+                  className={`btn-toggle ${activeView === 'map' ? 'active' : ''}`}
+                >
+                  <FiMapPin className="icon-inline" />
+                  Map
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('chart')}
+                  className={`btn-toggle ${activeView === 'chart' ? 'active' : ''}`}
+                >
+                  <FiBarChart2 className="icon-inline" />
+                  Chart
+                </button>
+              </div>
             </div>
             {error && <div className="error-msg">{error}</div>}
 
