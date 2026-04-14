@@ -9,6 +9,24 @@
 
 ## Backend Setup
 
+### Docker Setup
+
+If you do not have `sudo` access on the host machine, use Docker Compose to run the backend and PostGIS database together.
+
+```bash
+docker compose up --build
+```
+
+To stop the stack:
+
+```bash
+docker compose down
+```
+
+The backend image installs `gdal-bin`, `libgdal-dev`, and the Python requirements inside the image, so you do not need to run `sudo apt update` or `sudo apt install` on the host.
+
+If you only want the backend container without PostGIS, you can still build it directly from `backend/Dockerfile`.
+
 ### 0. Add Data to Backend
 
 ```bash
@@ -23,21 +41,14 @@ python3 -m venv venv
 source venv/bin/activate
 ```
 
-### 2. Install System Dependencies
-
-```bash
-sudo apt update
-sudo apt install -y gdal-bin libgdal-dev
-```
-
-### 3. Install Python Dependencies
+### 2. Install Python Dependencies
 
 ```bash
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Setup PostgreSQL Database
+### 3. Setup PostgreSQL Database
 
 ```bash
 docker run --name climate-db \
@@ -48,26 +59,28 @@ docker run --name climate-db \
   -d postgis/postgis
 ```
 
-### 5. Run Database Migrations
+Or use `docker compose up --build` from the project root to start both services automatically.
+
+### 4. Run Database Migrations
 
 ```bash
 python manage.py makemigrations
 python manage.py migrate
 ```
 
-### 6. Create Superuser
+### 5. Create Superuser
 
 ```bash
 python manage.py createsuperuser
 ```
 
-### 7. Load Region Data
+### 6. Load Region Data
 
 ```bash
 python manage.py load_regions test/2_data/shapefiles
 ```
 
-### 8. Start Development Server
+### 7. Start Development Server
 
 ```bash
 python manage.py runserver 8001

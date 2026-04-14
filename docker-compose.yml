@@ -1,0 +1,43 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: climate-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: climate_app_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    ports:
+      - "5433:5432"
+    volumes:
+      - climate_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d climate_app_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+    container_name: climate-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DJANGO_SETTINGS_MODULE: climate.settings
+      DB_ENGINE: django.db.backends.postgresql
+      POSTGRES_DB: climate_app_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      ALLOWED_HOSTS: "*"
+    ports:
+      - "8001:8001"
+    command: >
+      sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8001"
+
+volumes:
+  climate_postgres_data:
